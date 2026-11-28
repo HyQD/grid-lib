@@ -94,6 +94,68 @@ class CubicCAP:
     values = __call__
 
 
+@dataclass(frozen=True)
+class ManolopoulosCAP:
+    r"""Transmission-free radial CAP in the one-wavelength parametrization.
+
+    The layer from ``r0`` to ``r_max`` is one de Broglie wavelength
+    wide at the design energy ``(2*pi/(r_max-r0))**2 / (2*particle_mass)``
+    in atomic units. The published rational approximation is zero
+    through ``r0`` and has an inverse-square pole at ``r_max``. Supply
+    only active grid nodes, with the outer Dirichlet endpoint excluded.
+
+    See D. E. Manolopoulos, J. Chem. Phys. 117, 9552–9559 (2002),
+    https://doi.org/10.1063/1.1517042.
+    """
+
+    r0: float
+    particle_mass: float = 1.0
+
+    def __post_init__(self) -> None:
+        r0 = _finite_real(self.r0, "r0")
+        if r0 < 0.0:
+            raise ValueError("r0 must be nonnegative")
+        particle_mass = _positive_real(self.particle_mass, "particle_mass")
+        object.__setattr__(self, "r0", r0)
+        object.__setattr__(self, "particle_mass", particle_mass)
+
+    def __call__(self, radial_grid, r_max):
+        """Evaluate the CAP on active nodes strictly below the outer endpoint."""
+
+        nodes = _radial_nodes(radial_grid)
+        r_max = _positive_real(r_max, "r_max")
+        if self.r0 >= r_max:
+            raise ValueError("r0 must be smaller than r_max")
+        if np.any(nodes < 0.0) or np.any(nodes >= r_max):
+            raise ValueError(
+                "radial nodes must lie in [0, r_max) because the CAP has "
+                "a pole at r_max"
+            )
+
+        width = r_max - self.r0
+        absorbing = nodes > self.r0
+        layer_nodes = nodes[absorbing]
+        strength = np.zeros_like(nodes)
+        c = 2.6220575542921196
+        a = 1.0 - 16.0 / c**3
+        b = (1.0 - 17.0 / c**3) / c**2
+        x = c * ((layer_nodes - self.r0) / width)
+        # Evaluate c - x from the distance to the endpoint. Factoring
+        # the difference of the two rational terms also avoids cancellation
+        # close to the onset.
+        distance_to_pole = c * ((r_max - layer_nodes) / width)
+        with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+            k_min = 2.0 * np.pi / width
+            e_min = 0.5 * np.square(k_min / np.sqrt(self.particle_mass))
+            rational_term = 16.0 * c * x / (distance_to_pole * (c + x)) ** 2
+            strength[absorbing] = e_min * (a * x - b * x**3 + rational_term)
+        if not np.all(np.isfinite(strength)):
+            raise ValueError("Manolopoulos CAP is nonfinite on the radial grid")
+        return -1j * strength
+
+    values = __call__
+
+
 def _radial_nodes(values) -> np.ndarray:
     nodes = np.asarray(values)
     if (
