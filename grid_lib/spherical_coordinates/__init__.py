@@ -1,5 +1,10 @@
 from .angular_grid import GaussLegendreFourierGrid
-from .absorbing_boundaries import CubicCAP, RadialCosineMask, mask_function
+from .absorbing_boundaries import (
+    CubicCAP,
+    ManolopoulosCAP,
+    RadialCosineMask,
+    mask_function,
+)
 from .angular_momentum import (
     LM_to_I,
     angular_matrix_element,
@@ -37,6 +42,7 @@ from .rotation import SphericalHarmonicRotation
 __all__ = [
     "GaussLegendreFourierGrid",
     "CubicCAP",
+    "ManolopoulosCAP",
     "RadialCosineMask",
     "mask_function",
     "LM_to_I",
